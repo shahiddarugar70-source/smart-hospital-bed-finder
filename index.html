@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MedBed Live — Smart Hospital Bed Finder</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- TOP NAVIGATION BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🏥</div>
+      <div>
+        <h1>MedBed Live</h1>
+        <small>Smart Multi-Hospital Bed Finder • 24/7 Live Portal</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="sync-pill" onclick="openCloudSettingsModal()" title="Configure Firebase 24/7 Cloud Sync">
+        <span id="sync-dot" class="sync-dot"></span>
+        <span id="sync-status-text">Local Real-Time Sync</span>
+      </button>
+      <span id="user-badge" class="badge badge-slate hidden"></span>
+      <button id="logout-btn" class="btn btn-ghost btn-sm hidden" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== AUTH / LOGIN VIEW ==================== -->
+    <section id="auth-view">
+      <div style="text-align:center;margin-bottom:24px;">
+        <h2 style="font-size:1.65rem;font-weight:800;">Real-Time Hospital Bed Availability</h2>
+        <p style="color:var(--muted);max-width:650px;margin:6px auto 0;font-size:0.92rem;">
+          Standardized 3-Floor, 10-Room (68 Beds/Floor • 204 Beds/Hospital) live tracker across 6 Davanagere hospitals.
+        </p>
+      </div>
+
+      <div class="auth-wrapper">
+        <!-- PATIENT / FAMILY LOGIN -->
+        <div class="card auth-card">
+          <span class="badge badge-green" style="margin-bottom:10px;">Public & Family Portal</span>
+          <h2>Patient / Family Login</h2>
+          <p class="sub">Sign in to view the live Hospital Directory and check <strong>only empty/available beds</strong> by floor, room, and daily tariff.</p>
+          <form onsubmit="handlePatientLogin(event)">
+            <div class="form-group">
+              <label>Your Name</label>
+              <input type="text" id="patient-name" class="form-control" placeholder="e.g., Rahul Sharma" required />
+            </div>
+            <div class="form-group">
+              <label>Mobile Number</label>
+              <input type="tel" id="patient-phone" class="form-control" placeholder="e.g., 9876543210" required />
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="submit" class="btn btn-primary" style="flex:1;">Sign In & Browse Hospitals</button>
+              <button type="button" class="btn btn-outline" onclick="quickGuestLogin()">Quick Guest Access</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- HOSPITAL STAFF ADMIN LOGIN -->
+        <div class="card auth-card">
+          <span class="badge badge-blue" style="margin-bottom:10px;">Restricted: Doctor / Nurse / Compounder</span>
+          <h2>Hospital Staff Admin Login</h2>
+          <p class="sub">Select your hospital <strong>before logging in</strong> to access bed admissions, transfers, billing, and housekeeping controls.</p>
+          <form onsubmit="handleStaffLogin(event)">
+            <div class="form-group">
+              <label>Select Hospital</label>
+              <select id="staff-hospital" class="form-control" required></select>
+            </div>
+            <div class="form-group">
+              <label>Staff Role</label>
+              <select id="staff-role" class="form-control" required>
+                <option value="Doctor">Doctor</option>
+                <option value="Nurse">Nurse</option>
+                <option value="Compounder">Compounder</option>
+              </select>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div class="form-group">
+                <label>Staff ID</label>
+                <input type="text" id="staff-id" class="form-control" placeholder="DOC101" required />
+              </div>
+              <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="staff-pass" class="form-control" placeholder="staff123" required />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-accent" style="width:100%;">Login to Admin Dashboard</button>
+          </form>
+
+          <div class="demo-box">
+            <strong>One-Click Demo Staff Credentials:</strong> (Password: <code>staff123</code>)
+            <div class="demo-chips">
+              <button type="button" class="chip" onclick="fillDemoStaff('DOC101','Doctor')">Doctor (DOC101)</button>
+              <button type="button" class="chip" onclick="fillDemoStaff('NUR202','Nurse')">Nurse (NUR202)</button>
+              <button type="button" class="chip" onclick="fillDemoStaff('CMP303','Compounder')">Compounder (CMP303)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PATIENT / FAMILY PORTAL ==================== -->
+    <section id="patient-view" class="hidden">
+      <!-- STEP 1: HOSPITAL DIRECTORY -->
+      <div id="patient-directory-section">
+        <div style="margin-bottom:16px;">
+          <h2 style="font-size:1.4rem;">Select a Hospital</h2>
+          <p style="color:var(--muted);font-size:0.88rem;">Live empty bed counts across all 6 hospitals. Choose a hospital to see empty beds by floor and room.</p>
+        </div>
+
+        <div class="filter-bar">
+          <input type="text" id="dir-search" class="form-control" style="max-width:300px;" placeholder="Search hospital name or area..." oninput="renderPatientHospitalDirectory()" />
+          <select id="dir-filter" class="form-control" style="max-width:240px;" onchange="renderPatientHospitalDirectory()">
+            <option value="all">All Hospitals</option>
+            <option value="personal">Has 1-Bed Personal Rooms Free</option>
+            <option value="icu">Has 5-Bed ICU / Semi-Private Free</option>
+            <option value="budget">Budget Friendly (≤ ₹1,000/day)</option>
+          </select>
+        </div>
+
+        <div id="hospital-directory-grid" class="hospital-grid"></div>
+      </div>
+
+      <!-- STEP 2: SELECTED HOSPITAL EMPTY BEDS -->
+      <div id="patient-hospital-beds-section" class="hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+          <div>
+            <button class="btn btn-outline btn-sm" onclick="backToHospitalDirectory()" style="margin-bottom:8px;">← Back to All Hospitals</button>
+            <h2 id="patient-selected-hospital-title" style="font-size:1.4rem;"></h2>
+            <p id="patient-selected-hospital-sub" style="color:var(--muted);font-size:0.86rem;"></p>
+          </div>
+        </div>
+
+        <div id="patient-kpi-strip" class="kpi-grid"></div>
+
+        <div class="filter-bar">
+          <div style="display:flex;gap:6px;">
+            <button id="p-floor-btn-1" class="tab-btn active" onclick="setPatientFloor(1)">Floor 1</button>
+            <button id="p-floor-btn-2" class="tab-btn" onclick="setPatientFloor(2)">Floor 2</button>
+            <button id="p-floor-btn-3" class="tab-btn" onclick="setPatientFloor(3)">Floor 3</button>
+          </div>
+          <select id="patient-roomtype-filter" class="form-control" style="max-width:230px;" onchange="renderPatientHospitalBeds()">
+            <option value="all">All Room Types</option>
+            <option value="general">10-Bed General Ward</option>
+            <option value="personal">1-Bed Personal Private</option>
+            <option value="icu">5-Bed Semi-Private / ICU</option>
+          </select>
+          <div style="display:flex;align-items:center;gap:8px;font-size:0.84rem;">
+            <label for="patient-budget-slider"><strong>Max Budget:</strong></label>
+            <input type="range" id="patient-budget-slider" min="500" max="10000" step="250" value="10000" oninput="renderPatientHospitalBeds()" />
+            <span id="patient-budget-label" style="font-weight:700;color:var(--primary);">₹10,000/day</span>
+          </div>
+        </div>
+
+        <div id="patient-rooms-grid" class="rooms-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== STAFF ADMIN DASHBOARD ==================== -->
+    <section id="admin-view" class="hidden">
+      <div style="margin-bottom:16px;">
+        <h2 id="admin-hospital-title" style="font-size:1.4rem;"></h2>
+        <p id="admin-hospital-sub" style="color:var(--muted);font-size:0.86rem;"></p>
+      </div>
+
+      <div id="admin-kpi-grid" class="kpi-grid"></div>
+
+      <div class="tabs">
+        <button id="tab-btn-beds" class="tab-btn active" onclick="setAdminTab('beds')">1. Bed Management (10-Room Grid)</button>
+        <button id="tab-btn-billing" class="tab-btn" onclick="setAdminTab('billing')">2. Billing & Revenue</button>
+        <button id="tab-btn-analytics" class="tab-btn" onclick="setAdminTab('analytics')">3. Floor & Room Analytics</button>
+        <button id="tab-btn-housekeeping" class="tab-btn" onclick="setAdminTab('housekeeping')">4. Housekeeping Queue</button>
+        <button id="tab-btn-logs" class="tab-btn" onclick="setAdminTab('logs')">5. Activity Log</button>
+      </div>
+
+      <!-- TAB 1: BEDS -->
+      <div id="admin-tab-beds">
+        <div class="filter-bar">
+          <div style="display:flex;gap:6px;">
+            <button id="a-floor-btn-1" class="tab-btn active" onclick="setAdminFloor(1)">Floor 1</button>
+            <button id="a-floor-btn-2" class="tab-btn" onclick="setAdminFloor(2)">Floor 2</button>
+            <button id="a-floor-btn-3" class="tab-btn" onclick="setAdminFloor(3)">Floor 3</button>
+          </div>
+          <select id="admin-type-filter" class="form-control" style="max-width:210px;" onchange="renderAdminDashboard()">
+            <option value="all">All Room Types</option>
+            <option value="general">10-Bed General (X01–X06)</option>
+            <option value="personal">1-Bed Personal (X07–X09)</option>
+            <option value="icu">5-Bed ICU (X10)</option>
+          </select>
+          <select id="admin-status-filter" class="form-control" style="max-width:170px;" onchange="renderAdminDashboard()">
+            <option value="all">All Statuses</option>
+            <option value="available">Available</option>
+            <option value="occupied">Occupied</option>
+            <option value="reserved">Reserved</option>
+            <option value="cleaning">Cleaning</option>
+          </select>
+          <input type="text" id="admin-bed-search" class="form-control" style="max-width:220px;" placeholder="Search room, bed, patient..." oninput="renderAdminDashboard()" />
+          <div class="legend">
+            <span class="legend-item"><span class="legend-dot" style="background:#86efac;"></span>Available</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#fca5a5;"></span>Occupied</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#fcd34d;"></span>Reserved</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#7dd3fc;"></span>Cleaning</span>
+          </div>
+        </div>
+        <div id="admin-rooms-grid" class="rooms-grid"></div>
+      </div>
+
+      <!-- TAB 2: BILLING -->
+      <div id="admin-tab-billing" class="hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h3>Active Running Bills</h3>
+          <button class="btn btn-primary btn-sm" onclick="exportBillingCSV()">⬇ Export Billing CSV</button>
+        </div>
+        <div class="table-wrap" style="margin-bottom:24px;">
+          <table>
+            <thead><tr><th>Patient</th><th>Bed</th><th>Tariff</th><th>Total</th><th>Paid</th><th>Balance</th><th>Action</th></tr></thead>
+            <tbody id="running-bills-tbody"></tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-bottom:10px;">Discharged Invoice History</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Invoice No</th><th>Patient</th><th>Bed</th><th>Total Bill</th><th>Discharged At</th><th>Receipt</th></tr></thead>
+            <tbody id="invoices-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 3: ANALYTICS -->
+      <div id="admin-tab-analytics" class="hidden">
+        <h3 style="margin-bottom:10px;">Occupancy & Daily Revenue by Room Type</h3>
+        <div id="analytics-roomtype-list" style="margin-bottom:22px;"></div>
+        <h3 style="margin-bottom:10px;">Occupancy by Floor</h3>
+        <div id="analytics-floor-list"></div>
+      </div>
+
+      <!-- TAB 4: HOUSEKEEPING -->
+      <div id="admin-tab-housekeeping" class="hidden">
+        <h3 style="margin-bottom:10px;">Beds Awaiting Sanitization</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Bed Code</th><th>Location</th><th>Ward</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="housekeeping-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 5: LOGS -->
+      <div id="admin-tab-logs" class="hidden">
+        <h3 style="margin-bottom:10px;">Staff Audit & Activity Log</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Timestamp</th><th>Staff Member</th><th>Action</th></tr></thead>
+            <tbody id="logs-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- SHARED MODAL -->
+  <div id="app-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal()">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-title" style="font-size:1.1rem;"></h3>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="app-toast" class="toast hidden"></div>
+
+  <script src="js/firebase-config.js"></script>
+  <script src="js/hospitals-data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
